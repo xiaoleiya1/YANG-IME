@@ -17,7 +17,6 @@ targets:
       - path: YangApp
         excludes:
           - "Info.plist"
-          - "VoiceModels.swift"
     info:
       path: Flavors/Info-full.plist
       properties:
@@ -71,7 +70,6 @@ targets:
       - path: YangApp
         excludes:
           - "Info.plist"
-          - "VoiceModels.swift"
     info:
       path: Flavors/Info-remote.plist
       properties:
@@ -118,7 +116,6 @@ targets:
       - path: YangApp
         excludes:
           - "Info.plist"
-          - "VoiceModels.swift"
     info:
       path: Flavors/Info-keyboard.plist
       properties:
