@@ -36,10 +36,9 @@ import WebKit
 ///   自动退回实色保对比。极光底色给玻璃折射层次，
 ///   静态绘制不跑动画。
 /// - 键高用弹性布局填满，不再固定高度算溢出裁切。
-/// - 车载大屏/横屏（KBMetrics 按宽度三档）：大按键
-///   （命中区 ≥44、候选/工具/底行随档放大）、高对比
-///   （深字+键边框+首选实色）、内容限宽居中防横向
-///   拉长、总高随档放大（不改用户保存的基础高度）。
+/// - 普通 iPhone 键盘尺寸（KBMetrics 固定规格）：
+///   顶栏 44、底行 50、命中区 ≥44、高对比
+///   （深字+键边框+首选实色），不做大屏放大。
 /// - 控制器不再每次出现重建 rootView（会清组字与
 ///   状态），且关掉 hosting 安全区内缩（底行被顶出
 ///   可点区域）。打字不需要完全访问。
@@ -175,7 +174,7 @@ struct KBActions {
     var returnLabel: String { returnText() }
 }
 
-/// 高对比规格（车载强光/余光扫视）：底与白键、灰键
+/// 高对比规格：底与白键、灰键
 /// 三者拉开明度差，键面加 border 描边；正文近黑/纯白，
 /// 次级文字不再用浅灰。accent 只做文字/图标色（深色
 /// 模式提亮），accentFill 做实色底（两模式同深蓝，
@@ -201,47 +200,30 @@ enum KBColor {
     static let border = dyn((146, 156, 172), (112, 112, 122))
 }
 
-/// 车载大屏/横屏自适应规格：按键盘实际宽度分三档
-/// （<600 手机竖屏 / 600–899 横屏·小平板 / ≥900
-/// 大屏·车载）。只放大控件与字号、限宽居中，不改
-/// 布局结构与输入逻辑；竖屏档也把命中区抬到 ≥44。
+/// 普通 iPhone 键盘规格：固定尺寸，不按屏幕宽度
+/// 放大、不限宽居中。侧载到 iPhone 使用。
 struct KBMetrics {
-    var width: CGFloat
-    var isWide: Bool { width >= 600 }
-    var isLarge: Bool { width >= 900 }
-    private func pick<T>(_ compact: T, _ wide: T,
-                         _ large: T) -> T {
-        isLarge ? large : isWide ? wide : compact
-    }
-    var topBarHeight: CGFloat { pick(44, 56, 64) }
-    var bottomHeight: CGFloat { pick(50, 60, 68) }
-    var keySpacing: CGFloat { pick(5, 8, 10) }
-    var sideKeyWidth: CGFloat { pick(52, 68, 80) }
-    var t9SideWidth: CGFloat { pick(56, 76, 88) }
-    var returnWidth: CGFloat { pick(64, 84, 96) }
-    var returnLongWidth: CGFloat { pick(80, 100, 112) }
-    var toolbarButton: CGFloat { pick(44, 50, 56) }
-    /// 大屏限宽居中：键不再横向拉成长条、手指行程短。
-    var contentMaxWidth: CGFloat {
-        pick(CGFloat.infinity, 920, 1080)
-    }
-    var heightScale: Double { pick(1.0, 1.12, 1.25) }
-    var letterFont: CGFloat { pick(22, 25, 29) }
-    var t9Font: CGFloat { pick(18, 21, 25) }
-    var grayFont: CGFloat { pick(16, 18, 21) }
-    var candidateFont: CGFloat { pick(18, 21, 24) }
+    var topBarHeight: CGFloat { 44 }
+    var bottomHeight: CGFloat { 50 }
+    var keySpacing: CGFloat { 5 }
+    var sideKeyWidth: CGFloat { 52 }
+    var t9SideWidth: CGFloat { 56 }
+    var returnWidth: CGFloat { 64 }
+    var returnLongWidth: CGFloat { 80 }
+    var toolbarButton: CGFloat { 44 }
+    var letterFont: CGFloat { 22 }
+    var t9Font: CGFloat { 18 }
+    var grayFont: CGFloat { 16 }
+    var candidateFont: CGFloat { 18 }
     var chipHeight: CGFloat { topBarHeight - 4 }
-    var candidateMinWidth: CGFloat { pick(54, 68, 80) }
-    var compositionMaxWidth: CGFloat { pick(132, 190, 240) }
-    var cornerRadius: CGFloat { pick(10, 12, 14) }
-    /// 大键上滑/下滑阈值同步放大，防行车颠簸误触符号。
-    var swipeThreshold: CGFloat { pick(26, 32, 38) }
-    var gridColumns: Int { pick(8, 10, 12) }
-    /// 实际键盘高 = 用户基础高 × 档位系数（封顶 470，
-    /// 与控制器 clamp 一致）；不回写保存的基础高度，
-    /// 转回竖屏自动恢复。
+    var candidateMinWidth: CGFloat { 54 }
+    var compositionMaxWidth: CGFloat { 132 }
+    var cornerRadius: CGFloat { 10 }
+    var swipeThreshold: CGFloat { 26 }
+    var gridColumns: Int { 8 }
+    /// 键盘高即用户设置的基础高（滑杆 258–386）。
     func effectiveHeight(base: Double) -> Double {
-        min(max(base * heightScale, 258), 470)
+        min(max(base, 258), 386)
     }
 }
 
@@ -294,7 +276,7 @@ private struct KBGlassModifier<S: Shape>: ViewModifier {
 }
 
 /// 键帽拟真玻璃：上亮下透的渐变 + 顶部镜面高光描边，
-/// 键界与字对比不输实色键（车载强光优先于炫技）。
+/// 键界与字对比不输实色键（保键界与字对比）。
 private struct KBKeySurface<S: Shape>: ViewModifier {
     var shape: S
     var fill: Color
@@ -429,19 +411,14 @@ struct KeyboardView: View {
     /// 顶栏短提示：复制、清理、工具栏等操作不再静默。
     @State private var notice: String?
     @State private var showClearLearningConfirm = false
-    /// 键盘实际宽度（GeometryReader 回填）：驱动
-    /// KBMetrics 三档。初值取屏幕宽，首帧即接近正确档，
-    /// 分屏/旋转后由 onChange 校正并同步实际高度。
-    @State private var kbWidth: CGFloat =
-        UIScreen.main.bounds.width
     /// 顶栏玻璃形变命名空间（主动作 morph）。
     @Namespace private var glassNS
     /// 删词撤销（开源键盘 undo-delete 式）：顶栏短暂
-    /// 给出撤销入口，防行车误滑删一词找不回。
+    /// 给出撤销入口，防误滑删一词找不回。
     @State private var undoDeleted: String?
     /// 语音上屏防重复：完成流程进行中忽略连点。
     @State private var voiceFinishing = false
-    private var metrics: KBMetrics { KBMetrics(width: kbWidth) }
+    private var metrics = KBMetrics()
     private var effectiveHeight: Double {
         metrics.effectiveHeight(base: settings.height)
     }
@@ -547,10 +524,9 @@ struct KeyboardView: View {
                 .animation(.spring(response: 0.32,
                                    dampingFraction: 0.86),
                            value: panelID)
-                .padding(.horizontal, metrics.isLarge ? 12 : 8)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 6)
-                .frame(width: min(totalW,
-                                  metrics.contentMaxWidth),
+                .frame(width: totalW,
                        height: CGFloat(effectiveHeight))
                 // 语音采集隐藏 WebView：挂在层级里
                 // getUserMedia 才可能工作，2×2 近透明、
@@ -566,14 +542,6 @@ struct KeyboardView: View {
             }
             .frame(width: totalW,
                    height: CGFloat(effectiveHeight))
-            .onChange(of: geo.size.width) { newWidth in
-                // 旋转/分屏/接大屏：换档并把实际高同步给
-                // 控制器约束（基础高不变，转回自动恢复）。
-                guard abs(newWidth - kbWidth) > 1 else { return }
-                kbWidth = newWidth
-                actions.setHeight(KBMetrics(width: newWidth)
-                    .effectiveHeight(base: settings.height))
-            }
         }
         .frame(height: CGFloat(effectiveHeight))
         .onAppear {
@@ -586,8 +554,7 @@ struct KeyboardView: View {
                 .object(forKey: "yang-kb-clip-record") as? Bool
                 ?? true
             consumePendingVoice()
-            // 首帧同步大屏/横屏实际高（控制器初始约束
-            // 只有基础高）。
+            // 首帧同步键盘高度到控制器约束。
             actions.setHeight(effectiveHeight)
         }
         .onReceive(NotificationCenter.default.publisher(
@@ -683,7 +650,7 @@ struct KeyboardView: View {
         }
     }
 
-    /// 顶栏同高 morph（随档 44/56/64）：组字时候选栏、录音时
+    /// 顶栏同高 morph（44）：组字时候选栏、录音时
     /// 语音条、平时工具栏，互相淡入滑动不跳版。
     private var topBar: some View {
         // 玻璃容器包住顶栏各形态：主动作（点击说话 →
@@ -865,16 +832,15 @@ struct KeyboardView: View {
                         }
                     }
                 }
-                .frame(maxWidth: metrics.isLarge ? 280
-                       : metrics.isWide ? 220 : 160)
+                .frame(maxWidth: 160)
             }
             Spacer(minLength: 0)
             Button {
                 openPanel(.voice)
                 haptic()
             } label: {
-                // 车载首选语音：蓝色液态玻璃大胶囊，
-                // 余光可定位；与候选首选同 id 形变。
+                // 语音入口：蓝色液态玻璃胶囊，
+                // 与候选首选同 id 形变。
                 Label("点击说话", systemImage: "mic.fill")
                     .font(.system(size: metrics.grayFont,
                                   weight: .bold))
@@ -961,8 +927,8 @@ struct KeyboardView: View {
         .accessibilityLabel(label)
     }
 
-    /// 系统键（地球/收起）：车载不再弱化隐藏——与工具
-    /// 钮同尺寸白圆描边，命中区 ≥44，强光下可辨。
+    /// 系统键（地球/收起）：与工具钮同尺寸白圆
+    /// 描边，命中区 ≥44。
     private func weakCircleButton(symbol: String, label: String,
                                   action: @escaping () -> Void)
         -> some View {
@@ -1084,7 +1050,6 @@ struct KeyboardView: View {
                     .truncationMode(.head)
                     .minimumScaleFactor(0.8)
                     // 长句组字不能挤掉候选和展开按钮；
-                    // 大屏给更宽，组字串一眼读完。
                     .frame(maxWidth: metrics.compositionMaxWidth)
                     .padding(.horizontal, 10)
                     .frame(height: metrics.chipHeight)
@@ -1181,7 +1146,7 @@ struct KeyboardView: View {
                           weight: first ? .bold : .medium))
             .foregroundStyle(first ? Color.white : KBColor.text)
             .lineLimit(1)
-            .padding(.horizontal, metrics.isLarge ? 18 : 14)
+            .padding(.horizontal, 14)
             .frame(minWidth: metrics.candidateMinWidth)
             .frame(height: metrics.chipHeight)
             .modifier(KBChipSurface(
@@ -1251,8 +1216,7 @@ struct KeyboardView: View {
             ScrollView(showsIndicators: false) {
                 LazyVGrid(
                     columns: [GridItem(
-                        .adaptive(minimum: metrics.isLarge
-                            ? 124 : metrics.isWide ? 104 : 84),
+                        .adaptive(minimum: 84),
                         spacing: metrics.keySpacing)],
                     spacing: metrics.keySpacing) {
                     ForEach(Array(displayCandidates
@@ -1689,8 +1653,7 @@ struct KeyboardView: View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Image(systemName: symbol)
-                    .font(.system(size: metrics.isLarge ? 32
-                                  : metrics.isWide ? 28 : 25,
+                    .font(.system(size: 25,
                                   weight: .semibold))
                     .foregroundStyle(KBColor.text)
                 Text(label)
@@ -1701,8 +1664,7 @@ struct KeyboardView: View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: metrics.isLarge ? 108
-                   : metrics.isWide ? 96 : 84)
+            .frame(height: 84)
             .kbGlass(RoundedRectangle(cornerRadius: 18,
                                       style: .continuous))
             .contentShape(Rectangle())
@@ -1747,10 +1709,8 @@ struct KeyboardView: View {
                                         : KBColor.keyGray)
                             }
                             .foregroundStyle(KBColor.text)
-                            .frame(width: metrics.isLarge ? 124
-                                   : metrics.isWide ? 108 : 94,
-                                   height: metrics.isLarge ? 132
-                                   : metrics.isWide ? 118 : 106)
+                            .frame(width: 94,
+                                   height: 106)
                             .kbGlass(RoundedRectangle(
                                 cornerRadius: 18,
                                 style: .continuous),
@@ -1886,10 +1846,9 @@ struct KeyboardView: View {
     private var letterKeys: some View {
         VStack(spacing: metrics.keySpacing + 1) {
             keyRow(Array("qwertyuiop"))
-            // 横屏/大屏第二行内缩更多，键宽不失控。
+            // 第二行内缩，贴近系统键盘布局。
             keyRow(Array("asdfghjkl"))
-                .padding(.horizontal, metrics.isLarge ? 72
-                         : metrics.isWide ? 48 : 14)
+                .padding(.horizontal, 14)
             HStack(spacing: metrics.keySpacing) {
                 if settings.layout == .english {
                     grayKey(symbol: shifted
@@ -2141,8 +2100,7 @@ struct KeyboardView: View {
             listening: voice.isListening,
             fontSize: metrics.grayFont,
             cornerRadius: metrics.cornerRadius,
-            cursorStep: metrics.isLarge ? 20
-                : metrics.isWide ? 16 : 12,
+            cursorStep: 12,
             onTap: { tapSpace() },
             onLongPressStart: { startVoiceFromSpace() },
             onLongPressEnd: { finishVoiceFromSpace() },
@@ -2717,8 +2675,7 @@ Button {
 insertPunctuation(e)
 } label: {
 Text(e)
-.font(.system(size: metrics.isLarge ? 36
-: metrics.isWide ? 32 : 29))
+.font(.system(size: 29))
 .frame(maxWidth:.infinity)
 .frame(height: metrics.bottomHeight + 4)
 .contentShape(Rectangle())
@@ -3063,7 +3020,7 @@ customPhrases, forKey: "yang-kb-phrases")
                         }), in: 258...386, step: 4)
                         .tint(KBColor.accent)
                 }
-                Text("横屏/大屏自动放大按键、候选与底行并限宽居中；高度滑杆是竖屏基础高，实际高随屏幕放大。")
+                Text("普通 iPhone 键盘尺寸；高度滑杆直接调整键盘高度。")
                     .font(.footnote)
                     .foregroundStyle(KBColor.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3264,7 +3221,7 @@ customPhrases, forKey: "yang-kb-phrases")
 }
 
 /// 键帽按压反馈：轻微缩放 + 变暗 spring，松开弹回。
-/// 车载余光下不大幅缩小/变淡（保对比与可读性）；
+/// 按压不大幅缩小/变淡（保对比与可读性）；
 /// 缩放只作用于渲染层，不改变布局与命中区域。
 struct KBKeyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -3749,7 +3706,7 @@ struct SpaceKeyView: View {
     var listening: Bool
     var fontSize: CGFloat = 16
     var cornerRadius: CGFloat = 10
-    /// 光标滑动步距：大屏放大，防颠簸一滑跳多字。
+    /// 光标滑动步距。
     var cursorStep: CGFloat = 12
     var onTap: () -> Void
     var onLongPressStart: () -> Void
@@ -3773,7 +3730,7 @@ struct SpaceKeyView: View {
                     .foregroundStyle(listening ? Color.white : textColor)
             } else {
                 // 麦克风 +「空格」双标识：短按空格/选首选、
-                // 长按语音，车载一眼分清，不靠猜图标。
+                // 长按语音，双标识分清。
                 HStack(spacing: 8) {
                     Image(systemName: listening
                           ? "waveform" : "mic.fill")

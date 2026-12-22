@@ -21,8 +21,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor { traits in
-            // 与 KBColor.background 一致（高对比底色），
-            // 大屏限宽居中时两侧留白不露异色。
+            // 与 KBColor.background 一致（高对比底色）。
             traits.userInterfaceStyle == .dark
                 ? UIColor(red: 18 / 255, green: 18 / 255,
                           blue: 20 / 255, alpha: 1)
@@ -148,11 +147,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func applyHeight(_ height: CGFloat) {
-        // 上限 470：横屏/车载大屏实际高 = 基础高×档位
-        // 系数（KBMetrics.effectiveHeight），视图按宽度
-        // 换档时经 setHeight 同步到这里；旋转由
-        // GeometryReader 宽度变化触发，无需在此监听。
-        let clamped = min(max(height, 258), 470)
+        // 普通 iPhone 键盘高：与设置滑杆一致
+        // （258–386），视图经 setHeight 同步到这里。
+        let clamped = min(max(height, 258), 386)
         heightConstraint?.constant = clamped
         view.setNeedsLayout()
     }
