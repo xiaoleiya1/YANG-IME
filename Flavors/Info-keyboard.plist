@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>YANG输入法</string>
+	<key>CFBundleName</key>
+	<string>YANG输入法</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>YangLogo</string>
+	</dict>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.yang.keyboardapp.refresh</string>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>用于验证身份后进入后台</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于发现和直连局域网内的电脑与手机</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_yang._tcp</string>
+	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用于把手机相册自动备份到你的网盘，并清除已备份照片</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于 YANG 键盘的语音输入</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>用于把 YANG 键盘的语音转成文字</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用于工作台的位置、天气与日落提醒。</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.yang.keyboardapp</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yangkeyboard</string>
+			</array>
+		</dict>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>YANGAppFlavor</key>
+	<string>keyboard</string>
+</dict>
+</plist>

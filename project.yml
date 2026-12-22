@@ -1,0 +1,234 @@
+name: YangApp
+options:
+  bundleIdPrefix: com.yang
+  deploymentTarget:
+    iOS: "16.0"
+# 1.0 reset (2026-12-20): two iOS products only.
+# YangApp = all-in-one (cloud/Windows remote/honor/
+# accounting/notify/admin, NO keyboard extension, NO
+# Android-phone entries); YangKeyboardApp = standalone
+# input method with its keyboard extension. Both 1.0
+# build 1000 (> old 830 so updates are recognised).
+targets:
+  YangApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: YangApp
+        excludes:
+          - "Info.plist"
+          - "VoiceModels.swift"
+    info:
+      path: Flavors/Info-full.plist
+      properties:
+        CFBundleDisplayName: YANG
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        YANGAppFlavor: full
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: YangLogo
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.yang.workbench.refresh
+        NSLocalNetworkUsageDescription: 用于发现和直连局域网内的电脑与手机
+        NSBonjourServices:
+          - _yang._tcp
+        NSFaceIDUsageDescription: 用于验证身份后进入后台
+        NSPhotoLibraryUsageDescription: 用于把手机相册自动备份到你的网盘，并清除已备份照片
+        NSLocationWhenInUseUsageDescription: 用于天气和日落提醒
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.yang.workbench
+            CFBundleURLSchemes:
+              - yang
+    entitlements:
+      path: YangApp/YangApp.entitlements
+    dependencies:
+      - target: YangWidget
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yang.workbench
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1000"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Flavors/Info-full.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  YangRemoteApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: YangApp
+        excludes:
+          - "Info.plist"
+          - "VoiceModels.swift"
+    info:
+      path: Flavors/Info-remote.plist
+      properties:
+        CFBundleDisplayName: YANG控制端
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        YANGAppFlavor: remote
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: YangLogo
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSLocalNetworkUsageDescription: 用于发现和直连局域网内的电脑与安卓手机
+        NSBonjourServices:
+          - _yang._tcp
+        NSFaceIDUsageDescription: 用于验证身份
+        NSCameraUsageDescription: 用于扫码中转
+        NSPhotoLibraryUsageDescription: 用于相册中转
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.yang.remote
+            CFBundleURLSchemes:
+              - yangremote
+    entitlements:
+      path: YangApp/YangApp.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yang.remote
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) YANG_REMOTE"
+        MARKETING_VERSION: "1.5"
+        CURRENT_PROJECT_VERSION: "1005"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Flavors/Info-remote.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  YangKeyboardApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: YangApp
+        excludes:
+          - "Info.plist"
+          - "VoiceModels.swift"
+    info:
+      path: Flavors/Info-keyboard.plist
+      properties:
+        CFBundleDisplayName: YANG输入法
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        YANGAppFlavor: keyboard
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: YangLogo
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.yang.keyboardapp.refresh
+        NSMicrophoneUsageDescription: 用于 YANG 键盘的语音输入
+        NSSpeechRecognitionUsageDescription: 用于把 YANG 键盘的语音转成文字
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.yang.keyboardapp
+            CFBundleURLSchemes:
+              - yangkeyboard
+    entitlements:
+      path: YangApp/YangApp.entitlements
+    dependencies:
+      - target: YangKeyboardAppExt
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yang.keyboardapp
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1000"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconKeyboard
+        INFOPLIST_FILE: Flavors/Info-keyboard.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  YangWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget:
+      iOS: "17.0"
+    sources:
+      - path: YangWidget
+        excludes:
+          - "Info.plist"
+          - "VoiceModels.swift"
+      - YangApp/Theme.swift
+      - YangApp/YangActivityAttributes.swift
+      - YangApp/YangNet.swift
+    info:
+      path: YangWidget/Info.plist
+      properties:
+        CFBundleDisplayName: YANG
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: YangWidget/YangWidget.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yang.workbench.widget
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1000"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+
+  YangKeyboardAppExt:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: YangKeyboard
+        excludes:
+          - "Info.plist"
+          - "VoiceModels.swift"
+      - YangApp/Theme.swift
+      - YangApp/VoiceModels.swift
+    info:
+      path: YangKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: YANG键盘
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSMicrophoneUsageDescription: 用于 YANG 键盘的语音输入
+        NSSpeechRecognitionUsageDescription: 用于把 YANG 键盘的语音转成文字
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: zh-Hans
+            RequestsOpenAccess: true
+    entitlements:
+      path: YangKeyboard/YangKeyboard.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yang.keyboardapp.keyboard
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1000"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SKIP_INSTALL: "YES"
+
