@@ -418,7 +418,7 @@ struct KeyboardView: View {
     @State private var undoDeleted: String?
     /// 语音上屏防重复：完成流程进行中忽略连点。
     @State private var voiceFinishing = false
-    private var metrics = KBMetrics()
+    var metrics = KBMetrics()
     private var effectiveHeight: Double {
         metrics.effectiveHeight(base: settings.height)
     }
