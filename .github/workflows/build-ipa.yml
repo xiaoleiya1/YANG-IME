@@ -54,6 +54,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Generate icons (binary assets not in git)
+        run: python3 tools/generate_icons.py
+
       - name: Select newest Xcode and show versions
         run: |
           set -euo pipefail
