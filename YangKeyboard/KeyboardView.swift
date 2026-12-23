@@ -661,13 +661,15 @@ struct KeyboardView: View {
                 // 组字优先。9键候选不在顶栏（太挤找不到词），
                 // 改到左侧竖排替换标点列；顶栏只留拼音切分
                 // 与音节筛选。26键等仍用横排候选栏。
-                if settings.layout == .t9 {
-                    t9CompositionBar
-                } else {
-                    candidateBar
+                Group {
+                    if settings.layout == .t9 {
+                        t9CompositionBar
+                    } else {
+                        candidateBar
+                    }
                 }
-                    .transition(.opacity.combined(
-                        with: .offset(y: 6)))
+                .transition(.opacity.combined(
+                    with: .offset(y: 6)))
             } else if showAssociations, panel == nil,
                       !associations.isEmpty {
                 associationBar
