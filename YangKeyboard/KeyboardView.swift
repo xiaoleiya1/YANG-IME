@@ -245,17 +245,14 @@ private struct KBGlassModifier<S: Shape>: ViewModifier {
                 .background(shape.fill(tint ?? KBColor.keyWhite))
                 .overlay(shape.stroke(KBColor.border,
                                       lineWidth: 1))
-        } else if #available(iOS 26.0, *) {
-            content.glassEffect(
-                (clear ? Glass.clear : Glass.regular)
-                    .tint(tint ?? (colorScheme == .dark
-                        ? Color.white.opacity(0.16)
-                        : Color.white.opacity(0.42)))
-                    .interactive(false),
-                in: shape)
+        } else if false {
+            // 键盘扩展内存上限极低：原生 glassEffect
+            // 多处叠加会让打字被系统杀掉。改轻量
+            // 毛玻璃拟真，视觉接近、内存大降。
+            content
         } else {
             content.background(
-                shape.fill(.ultraThinMaterial)
+                shape.fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.72))
                     .overlay(shape.fill(
                         tint?.opacity(0.62)
                             ?? (colorScheme == .dark
@@ -269,8 +266,7 @@ private struct KBGlassModifier<S: Shape>: ViewModifier {
                             startPoint: .top,
                             endPoint: .bottom),
                         lineWidth: 1))
-                    .shadow(color: .black.opacity(0.12),
-                            radius: 7, y: 3))
+                    )
         }
     }
 }
@@ -297,8 +293,7 @@ private struct KBKeySurface<S: Shape>: ViewModifier {
                              KBColor.border],
                     startPoint: .top, endPoint: .bottom),
                 lineWidth: 1))
-            .shadow(color: .black.opacity(0.10),
-                    radius: 2, y: 1)
+
     }
 }
 
@@ -336,11 +331,7 @@ extension View {
     @ViewBuilder
     func kbGlassID(_ id: String?,
                    in namespace: Namespace.ID) -> some View {
-        if let id, #available(iOS 26.0, *) {
-            glassEffectID(id, in: namespace)
-        } else {
-            self
-        }
+        self
     }
 }
 
@@ -349,11 +340,7 @@ struct KBGlassContainer<Content: View>: View {
     var spacing: CGFloat = 10
     @ViewBuilder var content: () -> Content
     var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content() }
-        } else {
-            content()
-        }
+        content()
     }
 }
 
@@ -502,15 +489,15 @@ struct KeyboardView: View {
                     startPoint: .top,
                     endPoint: .bottom)
                 auroraBlob(KBColor.accentFill.opacity(0.30),
-                           size: 360)
+                           size: 180)
                     .offset(x: -totalW * 0.30, y: -110)
                 auroraBlob(Color(red: 0.49, green: 0.36,
                                  blue: 1).opacity(0.24),
-                           size: 320)
+                           size: 160)
                     .offset(x: totalW * 0.32, y: -90)
                 auroraBlob(Color(red: 0, green: 0.78,
                                  blue: 0.75).opacity(0.20),
-                           size: 300)
+                           size: 150)
                     .offset(x: totalW * 0.18, y: 120)
                 VStack(spacing: metrics.keySpacing) {
                     topBar
@@ -535,10 +522,12 @@ struct KeyboardView: View {
                     voiceFullOverlay
                         .transition(.opacity)
                 }
-                VoiceWebView(webView: voice.webView)
-                    .frame(width: 2, height: 2)
-                    .opacity(0.01)
-                    .allowsHitTesting(false)
+                if let captureView = voice.webView {
+                    VoiceWebView(webView: captureView)
+                        .frame(width: 2, height: 2)
+                        .opacity(0.01)
+                        .allowsHitTesting(false)
+                }
             }
             .frame(width: totalW,
                    height: CGFloat(effectiveHeight))
@@ -976,7 +965,7 @@ struct KeyboardView: View {
     private var associationBar: some View {
         HStack(spacing: 5) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
+                LazyHStack(spacing: 5) {
                     ForEach(Array(associations.enumerated()),
                             id: \.element) { entry in
                         let word = entry.element
@@ -1005,7 +994,7 @@ struct KeyboardView: View {
                                     metrics.candidateMinWidth)
                                 .frame(height: metrics.chipHeight)
                                 .modifier(KBChipSurface(
-                                    glass: entry.offset < 6))
+                                    glass: entry.offset == 0))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(KBKeyButtonStyle())
@@ -1058,7 +1047,7 @@ struct KeyboardView: View {
             }
             .buttonStyle(KBKeyButtonStyle())
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
+                LazyHStack(spacing: 5) {
                     // T9 拼音筛选 chips（首段音节）。
                     if settings.layout == .t9,
                        result.syllableOptions.count > 1 {
@@ -1097,14 +1086,11 @@ struct KeyboardView: View {
                         item in
                         candidateChip(item.element,
                                       first: item.offset == 0,
-                                      glass: item.offset < 6)
+                                      glass: item.offset == 0)
                     }
                 }
                 .padding(.vertical, 2)
-                .animation(.spring(response: 0.28,
-                                   dampingFraction: 0.85),
-                           value: result.candidates
-                               .map(\.id).joined())
+
             }
             // 展开候选网格 / 收回（大圆钮，不再弱化隐藏）。
             circleButton(

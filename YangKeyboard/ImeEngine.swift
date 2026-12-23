@@ -914,7 +914,7 @@ final class ImeEngine {
                           at: min(at, merged.count))
         }
         return ImeResult(
-            candidates: Array(merged.prefix(40)),
+            candidates: Array(merged.prefix(24)),
             segmented: segmentedDisplay(input: input,
                                         path: path))
     }

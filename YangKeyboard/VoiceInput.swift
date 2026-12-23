@@ -65,35 +65,46 @@ final class VoiceInput: NSObject, ObservableObject {
     private var startTimer: Timer?
     private var receivedPCM = false
 
-    /// 隐藏 WebView：必须挂在键盘视图层级里
-    /// getUserMedia 才可能工作，KeyboardView 以
-    /// 2×2 近透明层嵌入。只建一个，常驻复用。
-    let webView: WKWebView
+    /// 隐藏 WebView：只在真正开始语音时才创建，
+    /// 停止/取消后立即销毁。键盘扩展内存上限极低，
+    /// WKWebView 常驻会让普通打字也被系统杀掉
+    /// （真机闪退跳回别的输入法的主因）。
+    @Published private(set) var webView: WKWebView?
 
-    override init() {
+    override init() { super.init() }
+
+    private func ensureWebView() -> WKWebView {
+        if let webView { return webView }
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let controller = WKUserContentController()
         config.userContentController = controller
-        webView = WKWebView(frame: CGRect(x: 0, y: 0,
-                                          width: 2, height: 2),
-                            configuration: config)
-        super.init()
-        // 弱引用代理断环：controller 强引用 handler，
-        // handler 若强引用 self 会与 webView 成环。
+        let view = WKWebView(frame: CGRect(x: 0, y: 0,
+                                           width: 2, height: 2),
+                             configuration: config)
         let proxy = WeakScriptHandler(owner: self)
         controller.add(proxy, name: "yangPCM")
         controller.add(proxy, name: "yangVoiceEvent")
-        webView.uiDelegate = self
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.isScrollEnabled = false
-        // https baseURL 给页面 secure context，
-        // getUserMedia 只在安全上下文可用。
-        webView.loadHTMLString(
+        view.uiDelegate = self
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.isScrollEnabled = false
+        webView = view
+        view.loadHTMLString(
             Self.captureHTML,
             baseURL: URL(string: "https://yang.local/"))
+        return view
+    }
+
+    private func destroyWebView() {
+        guard let view = webView else { return }
+        view.stopLoading()
+        view.configuration.userContentController
+            .removeAllScriptMessageHandlers()
+        view.uiDelegate = nil
+        view.removeFromSuperview()
+        webView = nil
     }
 
     // MARK: 启动
@@ -197,6 +208,7 @@ final class VoiceInput: NSObject, ObservableObject {
     private func beginWebCapture() {
         guard let recognizer else { return }
         teardown(cancelTask: true)
+        let captureView = ensureWebView()
         receivedPCM = false
         state = .starting
         captureRoute = "键盘内采集（WebView 麦克风 → 系统语音）"
@@ -247,7 +259,7 @@ final class VoiceInput: NSObject, ObservableObject {
         // JS 侧开始采集；页面未就绪时 yangStart 可能
         // 还不存在，ready 事件回来后若仍在 starting
         // 会补调一次（见 handleEvent）。
-        webView.evaluateJavaScript(
+        captureView.evaluateJavaScript(
             "window.yangStart && yangStart()",
             completionHandler: nil)
 
@@ -324,7 +336,7 @@ final class VoiceInput: NSObject, ObservableObject {
         switch name {
         case "ready":
             if state == .starting {
-                webView.evaluateJavaScript(
+                webView?.evaluateJavaScript(
                     "window.yangStart && yangStart()",
                     completionHandler: nil)
             }
@@ -354,7 +366,7 @@ final class VoiceInput: NSObject, ObservableObject {
         state = .idle
         startTimer?.invalidate()
         startTimer = nil
-        webView.evaluateJavaScript(
+        webView?.evaluateJavaScript(
             "window.yangStop && yangStop()",
             completionHandler: nil)
         request?.endAudio()
@@ -402,13 +414,15 @@ final class VoiceInput: NSObject, ObservableObject {
     }
 
     private func teardown(cancelTask: Bool) {
-        webView.evaluateJavaScript(
+        webView?.evaluateJavaScript(
             "window.yangStop && yangStop()",
             completionHandler: nil)
         request?.endAudio()
         request = nil
         if cancelTask { task?.cancel() }
         task = nil
+        // 用完即销毁 WebView，把内存还给打字。
+        destroyWebView()
     }
 
     // MARK: 采集页（getUserMedia → PCM16 分片）
