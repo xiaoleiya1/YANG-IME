@@ -658,9 +658,14 @@ struct KeyboardView: View {
                     .transition(.opacity.combined(
                         with: .offset(y: 6)))
             } else if composing || panel == .candidates {
-                // 组字优先：选一段后剩余组字的候选
-                // 不能被联想栏遮住。
-                candidateBar
+                // 组字优先。9键候选不在顶栏（太挤找不到词），
+                // 改到左侧竖排替换标点列；顶栏只留拼音切分
+                // 与音节筛选。26键等仍用横排候选栏。
+                if settings.layout == .t9 {
+                    t9CompositionBar
+                } else {
+                    candidateBar
+                }
                     .transition(.opacity.combined(
                         with: .offset(y: 6)))
             } else if showAssociations, panel == nil,
@@ -1102,6 +1107,128 @@ struct KeyboardView: View {
             }
         }
         .frame(height: metrics.topBarHeight)
+    }
+
+    /// 9键顶栏：只显示拼音切分 + 音节筛选 + 展开，
+    /// 候选词全部在左侧竖排列（替换标点列）。
+    private var t9CompositionBar: some View {
+        let result = imeResult
+        return HStack(spacing: 6) {
+            Button {
+                haptic()
+                if let raw = result.candidates
+                    .last(where: { $0.kind == .raw }) {
+                    pickCandidate(raw)
+                }
+            } label: {
+                Text(result.segmented.isEmpty
+                     ? t9Digits : result.segmented)
+                    .font(.system(size: metrics.grayFont + 1,
+                                  weight: .bold))
+                    .foregroundStyle(KBColor.accent)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: 150)
+                    .padding(.horizontal, 12)
+                    .frame(height: metrics.chipHeight)
+                    .kbGlass(Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(KBKeyButtonStyle())
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 5) {
+                    ForEach(result.syllableOptions,
+                            id: \.self) { option in
+                        Button {
+                            haptic()
+                            t9Filter =
+                                t9Filter == option
+                                ? nil : option
+                        } label: {
+                            Text(option)
+                                .font(.system(
+                                    size: metrics.grayFont,
+                                    weight: .bold))
+                                .foregroundStyle(
+                                    t9Filter == option
+                                    ? Color.white
+                                    : KBColor.text)
+                                .padding(.horizontal, 16)
+                                .frame(height: metrics.chipHeight)
+                                .kbGlass(Capsule(),
+                                    tint: t9Filter == option
+                                        ? KBColor.accentFill
+                                            .opacity(0.88)
+                                        : KBColor.keyGray
+                                            .opacity(0.55))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(KBKeyButtonStyle())
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            circleButton(
+                symbol: panel == .candidates
+                    ? "chevron.up" : "chevron.down",
+                label: panel == .candidates
+                    ? "收回候选" : "展开全部候选") {
+                togglePanel(.candidates)
+            }
+        }
+        .frame(height: metrics.topBarHeight)
+    }
+
+    /// 9键左侧竖排候选列：打字时自动替换标点列。
+    /// 大字、首选高亮、上下滑找词，点词上屏；
+    /// 选完一段剩余组字继续在此出候选。
+    private var t9CandidateColumn: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: metrics.keySpacing + 2) {
+                ForEach(Array(displayCandidates
+                    .prefix(24).enumerated()),
+                        id: \.element.id) { item in
+                    Button {
+                        pickCandidate(item.element)
+                    } label: {
+                        Text(item.element.text)
+                            .font(.system(
+                                size: metrics.candidateFont + 1,
+                                weight: item.offset == 0
+                                    ? .bold : .medium))
+                            .foregroundStyle(
+                                item.offset == 0
+                                ? Color.white : KBColor.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 4)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
+                            .modifier(KBChipSurface(
+                                glass: item.offset == 0,
+                                tint: item.offset == 0
+                                    ? KBColor.accentFill
+                                        .opacity(0.92)
+                                    : KBColor.keyWhite))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(KBKeyButtonStyle())
+                    .contextMenu {
+                        candidateMenu(item.element)
+                    }
+                }
+                if displayCandidates.isEmpty {
+                    Text("无候选")
+                        .font(.system(
+                            size: metrics.grayFont,
+                            weight: .medium))
+                        .foregroundStyle(KBColor.secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                }
+            }
+        }
     }
 
     private func candidateChip(_ cand: ImeCandidate,
@@ -1738,23 +1865,30 @@ struct KeyboardView: View {
         let punct = ["，", "。", "？", "！"]
         return VStack(spacing: metrics.keySpacing + 2) {
             HStack(spacing: metrics.keySpacing + 2) {
-                VStack(spacing: metrics.keySpacing + 2) {
-                    ForEach(punct, id: \.self) { p in
-                        PunctKeyView(text: p,
-                                     fontSize: metrics.grayFont,
-                                     cornerRadius:
-                                         metrics.cornerRadius,
-                                     swipeThreshold:
-                                         metrics.swipeThreshold,
-                                     onTap: {
-                                         insertPunctuation(p)
-                                     },
-                                     onSwipeDown: {
-                                         openCustomSymbols()
-                                     })
+                // 打字时左侧竖排标点列自动换成候选词列
+                // 并加宽，词一眼能找到；没打字时恢复标点。
+                if t9Digits.isEmpty {
+                    VStack(spacing: metrics.keySpacing + 2) {
+                        ForEach(punct, id: \.self) { p in
+                            PunctKeyView(text: p,
+                                         fontSize: metrics.grayFont,
+                                         cornerRadius:
+                                             metrics.cornerRadius,
+                                         swipeThreshold:
+                                             metrics.swipeThreshold,
+                                         onTap: {
+                                             insertPunctuation(p)
+                                         },
+                                         onSwipeDown: {
+                                             openCustomSymbols()
+                                         })
+                        }
                     }
+                    .frame(width: metrics.sideKeyWidth)
+                } else {
+                    t9CandidateColumn
+                        .frame(width: 78)
                 }
-                .frame(width: metrics.sideKeyWidth)
                 VStack(spacing: metrics.keySpacing + 2) {
                     ForEach(Array(center.enumerated()),
                             id: \.offset) { item in
