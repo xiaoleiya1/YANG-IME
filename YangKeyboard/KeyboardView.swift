@@ -480,25 +480,9 @@ struct KeyboardView: View {
         GeometryReader { geo in
             let totalW = geo.size.width
             ZStack {
-                // 极光底：微渐变 + 三团静态柔光，给液态
-                // 玻璃折射层次；不透明度压低，键字对比
-                // 不受影响。不跑动画，省电不抢注意力。
-                LinearGradient(
-                    colors: [KBColor.background,
-                             KBColor.keyGray.opacity(0.35)],
-                    startPoint: .top,
-                    endPoint: .bottom)
-                auroraBlob(KBColor.accentFill.opacity(0.30),
-                           size: 180)
-                    .offset(x: -totalW * 0.30, y: -110)
-                auroraBlob(Color(red: 0.49, green: 0.36,
-                                 blue: 1).opacity(0.24),
-                           size: 160)
-                    .offset(x: totalW * 0.32, y: -90)
-                auroraBlob(Color(red: 0, green: 0.78,
-                                 blue: 0.75).opacity(0.20),
-                           size: 150)
-                    .offset(x: totalW * 0.18, y: 120)
+                // 纯色底：旧版三团径向渐变光晕需离屏
+                // 渲染，键盘扩展内存吃紧，去掉保命。
+                KBColor.background
                 VStack(spacing: metrics.keySpacing) {
                     topBar
                     panelView
@@ -610,17 +594,6 @@ struct KeyboardView: View {
         } message: {
             Text("会清除个人词频、上下文学习和删词记录；置顶、自定义短语与内置词库保留。")
         }
-    }
-
-    private func auroraBlob(_ color: Color,
-                            size: CGFloat) -> some View {
-        Circle()
-            .fill(RadialGradient(
-                colors: [color, color.opacity(0)],
-                center: .center, startRadius: 0,
-                endRadius: size / 2))
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
     }
 
     private var panelID: String {
@@ -1216,9 +1189,6 @@ struct KeyboardView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(KBKeyButtonStyle())
-                    .contextMenu {
-                        candidateMenu(item.element)
-                    }
                 }
                 if displayCandidates.isEmpty {
                     Text("无候选")
@@ -1361,9 +1331,6 @@ struct KeyboardView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(KBKeyButtonStyle())
-                        .contextMenu {
-                            candidateMenu(item.element)
-                        }
                     }
                 }
                 .padding(.vertical, 2)

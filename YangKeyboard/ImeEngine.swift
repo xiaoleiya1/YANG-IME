@@ -181,10 +181,19 @@ final class ImeEngine {
     private lazy var t9InitialsIndex:
         [String: [(code: String, text: String, freq: Int)]] = {
         var index: [String: [(String, String, Int)]] = [:]
-        for (initials, items) in initialsIndex {
+        // 直接由 wordDict 构建，不先建 initialsIndex
+        // 再保留一份：9键是主力布局，少一份全量索引
+        // 就少几 MB 常驻（扩展 jetsam 上限极低）。
+        for (code, entries) in wordDict {
+            guard let parts = segmentSyllables(code),
+                  parts.count >= 2 else { continue }
+            let initials = parts.compactMap { $0.first }
+                .map { String($0) }.joined()
+            guard initials.count >= 2 else { continue }
             let digits = Self.t9Encode(initials)
-            for item in items {
-                index[digits, default: []].append(item)
+            for e in entries {
+                index[digits, default: []]
+                    .append((code, e.text, e.freq))
             }
         }
         for key in index.keys {
@@ -233,11 +242,28 @@ final class ImeEngine {
     // 匹配 > 通用常用 > 热词 > 普通匹配。热词只加
     // 小分且个人词在场时不加，永不抢私词。
 
+    /// 共享 defaults 只建一次。旧版每次读设置都新建
+    /// UserDefaults(suiteName:)；而 learnBonus/
+    /// weightBonus 在每个候选上都读开关，一次候选
+    /// 计算就是几百次新建+查表，分配 churn 很大。
+    static let sharedDefaults: UserDefaults =
+        UserDefaults(suiteName: "group.com.yang.workbench")
+        ?? .standard
+    private static var settingCache:
+        [String: (value: Bool, at: Date)] = [:]
     static func setting(_ key: String,
                         default fallback: Bool) -> Bool {
-        let defaults = UserDefaults(
-            suiteName: "group.com.yang.workbench") ?? .standard
-        return defaults.object(forKey: key) as? Bool ?? fallback
+        // 5 秒 TTL：设置页改开关最多延迟 5 秒生效，
+        // 换候选计算零 defaults 访问。
+        let now = Date()
+        if let hit = settingCache[key],
+           now.timeIntervalSince(hit.at) < 5 {
+            return hit.value
+        }
+        let value = sharedDefaults.object(forKey: key)
+            as? Bool ?? fallback
+        settingCache[key] = (value, now)
+        return value
     }
     static var fuzzyEnabled: Bool {
         setting("yang-kb-fuzzy", default: true)
@@ -258,8 +284,7 @@ final class ImeEngine {
     }
 
     private var defaults: UserDefaults {
-        UserDefaults(suiteName: "group.com.yang.workbench")
-            ?? .standard
+        Self.sharedDefaults
     }
 
     // MARK: 个人词库（与基础离线词库分离存储）
@@ -299,13 +324,39 @@ final class ImeEngine {
             as? [String: Int] ?? [:]
     }()
 
+    /// 个人数据版本号：任何学习/置顶/删词变更 +1，
+    /// 候选缓存 key 带上它，变更后自动失效。
+    private(set) var personalVersion = 0
+    private var persistWork: DispatchWorkItem?
+
+    /// 落盘防抖+后台：点候选时 learn+learnContext
+    /// 连调两次，旧版同步写 12 次 App Group
+    /// defaults（跨进程 cfprefsd）在主线程上，
+    /// 正是点候选瞬间卡死/被杀的嫌疑之一。
+    /// 现在合并为 1.5 秒后后台写一次快照。
     private func persistPersonal() {
-        defaults.set(userCounts, forKey: Self.userDictKey)
-        defaults.set(userLastUsed, forKey: Self.userTsKey)
-        defaults.set(Array(pinned), forKey: Self.pinnedKey)
-        defaults.set(Array(demoted), forKey: Self.demotedKey)
-        defaults.set(customEntries, forKey: Self.customKey)
-        defaults.set(personalBigrams, forKey: Self.bigramKey)
+        personalVersion += 1
+        persistWork?.cancel()
+        let counts = userCounts
+        let lastUsed = userLastUsed
+        let pinnedList = Array(pinned)
+        let demotedList = Array(demoted)
+        let customs = customEntries
+        let bigrams = personalBigrams
+        let defaults = self.defaults
+        let work = DispatchWorkItem {
+            defaults.set(counts, forKey: Self.userDictKey)
+            defaults.set(lastUsed, forKey: Self.userTsKey)
+            defaults.set(pinnedList, forKey: Self.pinnedKey)
+            defaults.set(demotedList,
+                         forKey: Self.demotedKey)
+            defaults.set(customs, forKey: Self.customKey)
+            defaults.set(bigrams, forKey: Self.bigramKey)
+        }
+        persistWork = work
+        DispatchQueue.global(qos: .utility)
+            .asyncAfter(deadline: .now() + 1.5,
+                        execute: work)
     }
 
     /// 选词学习：计数 +1 并记时间（刚选上浮与
@@ -497,6 +548,33 @@ final class ImeEngine {
 
     /// 在 input 上求覆盖整串的最佳路径；edgesAt 给出
     /// 从位置 i 出发的所有边。无路返回 nil。
+    // MARK: 候选缓存（单条，内存友好）
+    // SwiftUI body 每次刷新都会多次访问 imeResult
+    // （顶栏/候选列/onChange 各算一遍），且每次
+    // insertText 触发 textDidChange 又整屏重算。
+    // 同输入同上下文直接命中缓存，点候选后的
+    // 重绘不再重复跑 DP+前缀扫描。
+    private var cachedKey = ""
+    private var cachedResult: ImeResult?
+    private var cachedAssocKey = ""
+    private var cachedAssoc: [String] = []
+
+    private func memo(_ key: String,
+                      _ compute: () -> ImeResult)
+        -> ImeResult {
+        let fullKey = key + "|v\(personalVersion)"
+            + "|\(Self.fuzzyEnabled)\(Self.hotwordsEnabled)"
+            + "\(Self.emojiAssocEnabled)"
+            + "\(Self.learningEnabled)"
+        if fullKey == cachedKey, let cachedResult {
+            return cachedResult
+        }
+        let result = compute()
+        cachedKey = fullKey
+        cachedResult = result
+        return result
+    }
+
     private func bestPath(
         length n: Int,
         edgesAt: (Int) -> [Edge]
@@ -602,6 +680,13 @@ final class ImeEngine {
     // MARK: 拼音候选
 
     func pinyinCandidates(for rawInput: String,
+                          context: String = "") -> ImeResult {
+        return memo("py|" + rawInput + "|" + context) {
+            pinyinCandidatesImpl(for: rawInput, context: context)
+        }
+    }
+
+    private func pinyinCandidatesImpl(for rawInput: String,
                           context: String = "") -> ImeResult {
         let input = rawInput.lowercased()
             .filter { $0.isLetter }
@@ -754,8 +839,12 @@ final class ImeEngine {
         // 不是我们；xie→谢，不是谢谢）。
         if n >= 2 {
             let exactDone = path?.quality == 2
+            // 限量扫描：短前缀（如 ni）命中的编码有
+            // 几百个，旧版全量塞进 pool 再排序，
+            // 每敲一键分配几百个候选。只看前 64 个。
             for code in prefixRange(sortedWordCodes,
                                     prefix: input)
+                .prefix(64)
             where code != input {
                 let extra = code.count - n
                 // 已打完音节/词（xie/ni/wo）时联想沉底，
@@ -1045,6 +1134,17 @@ final class ImeEngine {
                       syllableFilter: String? = nil,
                       context: String = "")
         -> ImeResult {
+        return memo("t9|" + rawDigits + "|" + (syllableFilter ?? "") + "|" + context) {
+            t9CandidatesImpl(for: rawDigits,
+                             syllableFilter: syllableFilter,
+                             context: context)
+        }
+    }
+
+    private func t9CandidatesImpl(for rawDigits: String,
+                      syllableFilter: String? = nil,
+                      context: String = "")
+        -> ImeResult {
         let digits = rawDigits.filter { ("2"..."9").contains($0) }
         guard !digits.isEmpty else { return ImeResult() }
         let chars = Array(digits)
@@ -1151,8 +1251,11 @@ final class ImeEngine {
         // 3) 词组前缀联想（数字还没打完：6442→你好）。
         // 差 1–2 位靠前；差得多沉底不抢已打完的词。
         if n >= 2 {
+            // 同拼音：64 这类短数字前缀命中上千编码，
+            // 必须限量，否则 pool 爆炸。
             for digitsCode in prefixRange(sortedT9Codes,
                                           prefix: digits)
+                .prefix(64)
             where digitsCode != digits {
                 let extra = digitsCode.count - n
                 let base: Double = extra <= 2
@@ -1543,6 +1646,16 @@ final class ImeEngine {
 
     /// 已上屏前文 → 下一词联想（最长后缀匹配）。
     func nextWordAssociations(context: String) -> [String] {
+        let cacheKey = context + "|v\(personalVersion)"
+        if cacheKey == cachedAssocKey { return cachedAssoc }
+        let result = nextWordAssociationsImpl(context: context)
+        cachedAssocKey = cacheKey
+        cachedAssoc = result
+        return result
+    }
+
+    private func nextWordAssociationsImpl(
+        context: String) -> [String] {
         let tail = String(context.suffix(8))
         guard !tail.isEmpty else { return [] }
         func unique(_ list: [String]) -> [String] {
@@ -1918,11 +2031,11 @@ final class ImeEngine {
             }
             return $0.text < $1.text
         }
-        var out = Array(sorted.prefix(40))
+        var out = Array(sorted.prefix(24))
         // 兜底原文永远留一个位置（删词后仍能上屏）。
         if let raw = sorted.first(where: { $0.kind == .raw }),
            !out.contains(where: { $0.kind == .raw }) {
-            if out.count >= 40 { out[39] = raw }
+            if out.count >= 24 { out[23] = raw }
             else { out.append(raw) }
         }
         return out
@@ -1987,6 +2100,13 @@ extension ImeEngine {
     /// 五笔候选：常用字词编码前缀匹配，精确优先。
     func wubiCandidates(for rawInput: String,
                         context: String = "") -> ImeResult {
+        return memo("wubiCandidates|" + rawInput + "|" + context) {
+            wubiCandidatesImpl(for: rawInput, context: context)
+        }
+    }
+
+    private func wubiCandidatesImpl(for rawInput: String,
+                        context: String = "") -> ImeResult {
         let input = rawInput.lowercased()
             .filter { $0.isLetter }
         guard !input.isEmpty else { return ImeResult() }
@@ -2022,6 +2142,14 @@ extension ImeEngine {
     /// 小鹤双拼：两键一音节转全拼后走拼音引擎，
     /// consumed 按比例折回双拼键数。
     func shuangpinCandidates(for rawInput: String,
+                             context: String = "")
+        -> ImeResult {
+        return memo("shuangpinCandidates|" + rawInput + "|" + context) {
+            shuangpinCandidatesImpl(for: rawInput, context: context)
+        }
+    }
+
+    private func shuangpinCandidatesImpl(for rawInput: String,
                              context: String = "")
         -> ImeResult {
         let input = rawInput.lowercased()

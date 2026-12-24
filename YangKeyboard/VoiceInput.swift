@@ -49,8 +49,16 @@ final class VoiceInput: NSObject, ObservableObject {
         state == .listening || state == .starting
     }
 
-    private let recognizer = SFSpeechRecognizer(
-        locale: Locale(identifier: "zh-CN"))
+    // 懒创建：键盘一出现就建识别器会拉起 Speech
+    // 框架资源，普通打字用不到，推迟到真录音。
+    private var recognizer: SFSpeechRecognizer? {
+        if let cachedRecognizer { return cachedRecognizer }
+        let made = SFSpeechRecognizer(
+            locale: Locale(identifier: "zh-CN"))
+        cachedRecognizer = made
+        return made
+    }
+    private var cachedRecognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var stopCompletion: ((String) -> Void)?
