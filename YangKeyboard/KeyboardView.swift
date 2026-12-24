@@ -488,13 +488,8 @@ struct KeyboardView: View {
                     panelView
                         .frame(maxWidth: .infinity,
                                maxHeight: .infinity)
-                        .transition(.opacity.combined(
-                            with: .move(edge: .bottom)))
                         .id(panelID)
                 }
-                .animation(.spring(response: 0.32,
-                                   dampingFraction: 0.86),
-                           value: panelID)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .frame(width: totalW,
@@ -655,17 +650,6 @@ struct KeyboardView: View {
             }
         }
         .frame(height: metrics.topBarHeight)
-        .animation(.spring(response: 0.3,
-                           dampingFraction: 0.85),
-                   value: voice.isListening)
-        .animation(.spring(response: 0.3,
-                           dampingFraction: 0.85),
-                   value: composing)
-        .animation(.spring(response: 0.3,
-                           dampingFraction: 0.85),
-                   value: panel == .candidates)
-        .animation(YangMotion.quick, value: notice)
-        .animation(YangMotion.quick, value: undoDeleted)
         }
     }
 
@@ -1409,24 +1393,28 @@ struct KeyboardView: View {
             actions.insert(cand.text + " ")
             englishWord = ""
         case .qwerty, .wubi, .shuangpin:
-            actions.insert(cand.text)
-            if !secure {
-                ImeEngine.shared.learn(code: cand.code,
-                                       text: cand.text)
-            }
+            // 先清组字再上屏：insertText 触发
+            // textDidChange 整屏刷新，若组字还在，
+            // 会以新上下文重算一遍候选（缓存未命中），
+            // 正是点候选瞬间被系统杀的峰值。
             composition = String(
                 composition.dropFirst(
                     min(cand.consumed, composition.count)))
-        case .t9:
             actions.insert(cand.text)
             if !secure {
                 ImeEngine.shared.learn(code: cand.code,
                                        text: cand.text)
             }
+        case .t9:
             t9Digits = String(
                 t9Digits.dropFirst(
                     min(cand.consumed, t9Digits.count)))
             t9Filter = nil
+            actions.insert(cand.text)
+            if !secure {
+                ImeEngine.shared.learn(code: cand.code,
+                                       text: cand.text)
+            }
         }
         if settings.layout != .english {
             if secure {
@@ -1440,9 +1428,10 @@ struct KeyboardView: View {
                         prev: lastCommitted, text: cand.text)
                 }
                 lastCommitted = cand.text
-                // 还有剩余组字时继续出候选，不切联想。
-                showAssociations = composition.isEmpty
-                    && t9Digits.isEmpty
+                // 上屏后不再切联想栏：联想计算+顶栏
+                // morph 动画叠在上屏刷新上是内存峰值，
+                // 真机点候选闪退，先保命关掉。
+                showAssociations = false
             }
         }
         // 候选网格里选完最后一段自动收回键盘。

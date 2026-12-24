@@ -191,7 +191,7 @@ final class ImeEngine {
                 .map { String($0) }.joined()
             guard initials.count >= 2 else { continue }
             let digits = Self.t9Encode(initials)
-            for e in entries {
+            for e in entries where e.freq >= 75 {
                 index[digits, default: []]
                     .append((code, e.text, e.freq))
             }
@@ -355,7 +355,7 @@ final class ImeEngine {
         }
         persistWork = work
         DispatchQueue.global(qos: .utility)
-            .asyncAfter(deadline: .now() + 1.5,
+            .asyncAfter(deadline: .now() + 6,
                         execute: work)
     }
 
@@ -2031,7 +2031,7 @@ final class ImeEngine {
             }
             return $0.text < $1.text
         }
-        var out = Array(sorted.prefix(24))
+        var out = Array(sorted.prefix(12))
         // 兜底原文永远留一个位置（删词后仍能上屏）。
         if let raw = sorted.first(where: { $0.kind == .raw }),
            !out.contains(where: { $0.kind == .raw }) {
